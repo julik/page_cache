@@ -1,0 +1,267 @@
+# frozen_string_literal: true
+
+require "test_helper"
+
+module PageCacheBehaviour
+  def cache(io, **options)
+    PageCache.new(io, store: store, **options)
+  end
+
+  def setup
+    @source = CountingIO.new("0123456789".b)
+    @io = cache(@source, page_size: 4)
+  end
+
+  def test_small_reads_in_a_page_share_one_read
+    assert_equal "0", @io.read(1)
+    assert_equal "12", @io.read(2)
+    assert_equal 3, @io.tell
+    @io.seek(0)
+    assert_equal "0123", @io.read(4)
+    assert_equal [[0, 4]], @source.reads
+  end
+
+  def test_neighbouring_missing_pages_are_read_together
+    @io.seek(3)
+    assert_equal "345678", @io.read(6)
+    assert_equal [[0, 12]], @source.reads
+  end
+
+  def test_only_missing_pages_are_read
+    @io.seek(4)
+    @io.read(1)
+    @io.seek(0)
+
+    assert_equal "0123456789", @io.read(10)
+    assert_equal [[4, 4], [0, 4], [8, 4]], @source.reads
+  end
+
+  def test_reads_at_the_end_follow_io
+    @io.seek(-2, IO::SEEK_END)
+    assert_equal "89", @io.read(100)
+    assert_nil @io.read(1)
+    assert_equal "", @io.read
+    assert_equal "", @io.read(0)
+  end
+
+  def test_read_to_the_end
+    @io.seek(3)
+    assert_equal "3456789", @io.read
+    assert_equal 10, @io.pos
+    assert_equal Encoding::BINARY, @io.read.encoding
+  end
+
+  def test_read_to_the_end_without_a_size
+    io = cache(SizelessIO.new("0123456789".b), page_size: 4)
+
+    assert_equal "0123456789", io.read
+  end
+
+  def test_returns_binary_strings
+    assert_equal Encoding::BINARY, @io.read(3).encoding
+    assert_equal Encoding::BINARY, @io.read(0).encoding
+  end
+
+  def test_an_empty_source
+    io = cache(StringIO.new("".b))
+
+    assert_nil io.read(1)
+    assert_equal "", io.read
+    assert_equal 0, io.size
+  end
+
+  def test_a_source_ending_on_a_page_boundary
+    io = cache(CountingIO.new("01234567".b), page_size: 4)
+
+    assert_equal "4567", io.tap { it.seek(4) }.read(4)
+    assert_nil io.read(1)
+    assert_nil io.read(1)
+    assert_equal 8, io.size
+  end
+
+  def test_never_asks_the_source_for_its_size_to_read # format_parser's RemoteIO raises then
+    source = SizelessIO.new("0123456789".b)
+    io = cache(source, page_size: 4)
+
+    assert_equal "2345", io.tap { it.seek(2) }.read(4)
+    assert_equal "89", io.tap { it.seek(8) }.read(5)
+    assert_nil io.read(1)
+    assert_equal 10, io.size # learned from the short read
+  end
+
+  def test_a_read_past_the_end_does_not_make_up_a_size
+    io = cache(SizelessIO.new("0123456789".b), page_size: 4)
+    io.seek(20)
+
+    assert_nil io.read(1)
+    io.seek(6)
+    assert_equal "6789", io.read(10)
+    assert_nil io.read(1)
+    assert_equal 10, io.size
+  end
+
+  def test_does_not_read_past_a_known_size
+    @io.size
+    @io.seek(20)
+
+    assert_nil @io.read(4)
+    assert_empty @source.reads
+  end
+
+  def test_a_source_shorter_than_its_size_raises
+    @source.stub(:size, 12) do
+      @io.seek(-3, IO::SEEK_END)
+      assert_raises(EOFError) { @io.read(1) }
+    end
+  end
+
+  def test_seek_whences
+    assert_equal 0, @io.seek(2)
+    @io.seek(3, IO::SEEK_CUR)
+    assert_equal 5, @io.pos
+    @io.seek(-1, IO::SEEK_END)
+    assert_equal 9, @io.tell
+    assert_equal "9", @io.read(1)
+  end
+
+  def test_matches_io_for_random_reads
+    random = Random.new(42)
+    data = random.bytes(5000)
+    [nil, 1, 3].each do |max_pages|
+      plain = StringIO.new(data)
+      cached = cache(SizelessIO.new(data), page_size: 64, max_pages: max_pages)
+      1000.times do
+        offset = random.rand(5200)
+        length = random.rand(300)
+        [plain, cached].each { it.seek(offset) }
+        expected = plain.read(length)
+        expected.nil? ? assert_nil(cached.read(length)) : assert_equal(expected, cached.read(length))
+        assert_equal plain.pos, cached.pos
+      end
+    end
+  end
+
+  def test_evicts_the_least_recently_used_page
+    io = cache(@source, page_size: 2, max_pages: 2)
+    io.read(2) # page 0
+    io.read(2) # page 1
+    io.seek(0)
+    io.read(1) # page 0 is now the most recent
+    io.seek(4)
+    io.read(1) # page 2 pushes out page 1
+    @source.reads.clear
+
+    io.seek(0)
+    io.read(1)
+    assert_empty @source.reads
+    io.seek(2)
+    io.read(1)
+    assert_equal [[2, 2]], @source.reads
+  end
+
+  def test_a_read_over_more_pages_than_kept
+    io = cache(@source, page_size: 2, max_pages: 2)
+
+    assert_equal "0123456789", io.read(10)
+    @source.reads.clear
+    io.seek(6)
+    assert_equal "6789", io.read(4)
+    assert_empty @source.reads
+  end
+
+  def test_clear_drops_the_pages
+    @io.read(4)
+    @io.clear!
+    @io.seek(0)
+
+    assert_equal "0123", @io.read(4)
+    assert_equal [[0, 4], [0, 4]], @source.reads
+  end
+
+  def test_open_yields_and_clears
+    result = PageCache.open(@source, page_size: 4, store: store) do |io|
+      io.read(4)
+      assert_match(/cached_pages=1/, io.inspect)
+      :done
+    end
+
+    assert_equal :done, result
+  end
+
+  def test_open_clears_on_error
+    kept = nil
+    assert_raises(RuntimeError) do
+      PageCache.open(@source, store: store) do |io|
+        kept = io
+        io.read(1)
+        raise "boom"
+      end
+    end
+    assert_match(/cached_pages=0/, kept.inspect)
+  end
+
+  def test_open_without_a_block_returns_the_cache
+    assert_kind_of PageCache, PageCache.open(@source, store: store)
+  end
+
+  def test_inspect_leaves_out_the_pages
+    @io.read(4)
+    refute_includes @io.inspect, "0123"
+  end
+
+  def test_bad_arguments_raise
+    assert_raises(ArgumentError) { @io.read(-1) }
+    assert_raises(Errno::EINVAL) { @io.seek(-1) }
+    assert_raises(ArgumentError) { @io.seek(0, 42) }
+    assert_raises(ArgumentError) { cache(@source, page_size: 0) }
+    assert_raises(ArgumentError) { cache(@source, max_pages: 0) }
+    assert_raises(ArgumentError) { PageCache.new(@source, store: :disk) }
+  end
+end
+
+class PageCacheMemoryTest < Minitest::Test
+  include PageCacheBehaviour
+
+  def store = :memory
+end
+
+class PageCacheTempfileTest < Minitest::Test
+  include PageCacheBehaviour
+
+  def store = :tempfile
+
+  def test_one_file_per_cache_closed_by_clear
+    files = []
+    create = Tempfile.method(:create)
+    Tempfile.stub(:create, ->(*args, **kwargs) { create.call(*args, **kwargs).tap { files << it } }) do
+      @io.read(10)
+      @io.seek(0)
+      @io.read(10)
+      assert_equal 1, files.length
+      refute files.first.closed?
+
+      @io.clear!
+      assert files.first.closed?
+
+      @io.seek(0)
+      @io.read(1)
+      assert_equal 2, files.length
+    end
+  ensure
+    @io.clear!
+  end
+
+  def test_evicted_slots_are_reused
+    store = PageCache::TempfileStore.new(4)
+    a = store.write("aaaa")
+    b = store.write("bb")
+    store.release(a)
+    c = store.write("cccc")
+
+    assert_equal a, c
+    assert_equal "cccc", store.read(c)
+    assert_equal "bb", store.read(b)
+  ensure
+    store.clear!
+  end
+end

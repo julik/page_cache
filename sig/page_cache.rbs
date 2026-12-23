@@ -1,0 +1,85 @@
+# Generated from lib/page_cache.rb with RBS::Inline
+
+# Wraps a readable IO and reads it in whole pages, keeping the pages it has read. Many small reads
+# close together then cost one read of the source, which matters when every read of the source is
+# an HTTP request (as with the `RemoteIO` of format_parser or zip_kit).
+#
+# Supports the subset of IO that format_parser and zip_kit use: `read`, `seek`, `pos`/`tell` and
+# `size`. The source needs `seek(offset)`, `read(n_bytes)` and, only when `size` or `IO::SEEK_END`
+# is used, `size`. Not thread-safe.
+class PageCache
+  interface _Source
+    def seek: (Integer) -> untyped
+
+    def read: (Integer) -> String?
+
+    def size: () -> Integer
+  end
+
+  DEFAULT_PAGE_SIZE: Integer
+
+  @store: MemoryStore | TempfileStore
+
+  # Creates a cache around `io`. With a block, yields it, clears it when the block is done
+  # and returns the block's value.
+  #
+  # : (_Source io, ?page_size: Integer, ?max_pages: Integer?, ?store: Symbol) -> PageCache
+  # : [T] (_Source io, ?page_size: Integer, ?max_pages: Integer?, ?store: Symbol) { (PageCache) -> T } -> T
+  def self.open: (_Source io, ?page_size: Integer, ?max_pages: Integer?, ?store: Symbol) -> PageCache
+               | [T] (_Source io, ?page_size: Integer, ?max_pages: Integer?, ?store: Symbol) { (PageCache) -> T } -> T
+
+  attr_reader page_size: Integer
+
+  attr_reader max_pages: Integer?
+
+  # `max_pages` bounds how many pages are kept: past it, the least recently used page goes.
+  # `store: :tempfile` keeps the pages in one anonymous temporary file instead of in memory.
+  #
+  # : (_Source io, ?page_size: Integer, ?max_pages: Integer?, ?store: Symbol) -> void
+  def initialize: (_Source io, ?page_size: Integer, ?max_pages: Integer?, ?store: Symbol) -> void
+
+  # The size of the source. Asks the source only if no read has run into its end yet.
+  #
+  # : () -> Integer
+  def size: () -> Integer
+
+  # : (Integer offset, ?Integer whence) -> Integer
+  def seek: (Integer offset, ?Integer whence) -> Integer
+
+  attr_reader pos: Integer
+
+  # Follows IO#read: `nil` at the end for `read(n)`, an empty String for `read(0)` and `read(nil)`
+  #
+  # : (?Integer? n_bytes) -> String?
+  def read: (?Integer? n_bytes) -> String?
+
+  # Drops every cached page and, for `store: :tempfile`, closes the file. The cache stays usable
+  # and reads the source again when asked to.
+  #
+  # : () -> void
+  def clear!: () -> void
+
+  # Keeps the page contents out of `inspect`
+  #
+  # : () -> String
+  def inspect: () -> String
+
+  private
+
+  # : (untyped value) -> bool
+  def positive_integer?: (untyped value) -> bool
+
+  # : () -> String
+  def read_to_end: () -> String
+
+  # : (Integer offset, Integer length) -> String
+  def read_at: (Integer offset, Integer length) -> String
+
+  # Reads the pages from `first` to `last` from the source in one read
+  #
+  # : (Integer first, Integer last) -> String
+  def fetch: (Integer first, Integer last) -> String
+
+  # : (Integer page, String data) -> void
+  def remember: (Integer page, String data) -> void
+end

@@ -1,0 +1,18 @@
+# Generated from lib/page_cache/memory_store.rb with RBS::Inline
+
+class PageCache
+  # Keeps pages as Strings: the handle of a page is the page itself
+  class MemoryStore
+    # : (String data) -> String
+    def write: (String data) -> String
+
+    # : (String handle) -> String
+    def read: (String handle) -> String
+
+    # : (String handle) -> void
+    def release: (String handle) -> void
+
+    # : () -> void
+    def clear!: () -> void
+  end
+end

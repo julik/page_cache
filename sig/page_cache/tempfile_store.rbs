@@ -1,0 +1,23 @@
+# Generated from lib/page_cache/tempfile_store.rb with RBS::Inline
+
+class PageCache
+  # Keeps pages in one anonymous temporary file, in page-sized slots that evicted pages free up
+  # for reuse. The file is opened on the first write and closed by `clear!`, so a cache holds
+  # at most one file descriptor, and only while it has pages.
+  class TempfileStore
+    # : (Integer page_size) -> void
+    def initialize: (Integer page_size) -> void
+
+    # : (String data) -> Integer
+    def write: (String data) -> Integer
+
+    # : (Integer slot) -> String
+    def read: (Integer slot) -> String
+
+    # : (Integer slot) -> void
+    def release: (Integer slot) -> void
+
+    # : () -> void
+    def clear!: () -> void
+  end
+end

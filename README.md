@@ -1,0 +1,65 @@
+# page_cache
+
+Wraps a readable IO and reads it in whole pages, keeping the pages it has read. Many small reads
+close together then cost one read of the source. That matters when every read of the source is an
+HTTP request, as with the `RemoteIO` of [format_parser](https://github.com/WeTransfer/format_parser)
+or [zip_kit](https://github.com/julik/zip_kit): reading the central directory and all local headers
+of a 5000-entry zip takes zip_kit 5004 reads of its source, and 9 through a `PageCache`.
+
+The idea comes from `Care` in format_parser.
+
+```ruby
+require "page_cache"
+
+PageCache.open(ZipKit::RemoteIO.new(url)) do |io|
+  ZipKit::FileReader.read_zip_structure(io: io)
+end # the cached pages are dropped here, also when the block raises
+```
+
+Without a block, `PageCache.open` (or `PageCache.new`) returns the cache, and `#clear!` drops its
+pages when you are done. A cleared cache stays usable and reads the source again when asked to.
+
+## Options
+
+```ruby
+PageCache.new(io,
+  page_size: 256 * 1024, # bytes read from the source at a time, and kept together
+  max_pages: nil,        # keep at most this many pages, evicting the least recently used one
+  store: :memory)        # or :tempfile
+```
+
+- `store: :memory` keeps the pages as Strings.
+- `store: :tempfile` keeps them in one anonymous temporary file (already unlinked, so nothing is
+  left on disk), in page-sized slots that evicted pages free up for reuse. The file is opened on
+  the first page written and closed by `#clear!`, so a cache holds one file descriptor, and only
+  while it has pages. Use `PageCache.open` with a block, or call `#clear!`, so the descriptors of
+  caches you are done with are not left for the GC to close.
+
+A read that spans several missing neighbouring pages reads them from the source in one read.
+
+## What it supports
+
+The subset of IO that format_parser and zip_kit use, and no more:
+
+- `read(n_bytes = nil)`, following `IO#read`: `nil` at the end for `read(n)`, `""` for `read(0)`
+  and for `read(nil)` at the end. Strings are binary.
+- `seek(offset, whence = IO::SEEK_SET)`, also with `IO::SEEK_CUR` and `IO::SEEK_END`; returns 0
+- `pos` and `tell`
+- `size`
+
+The source needs `seek(offset)` (called with one argument), `read(n_bytes)` and `size`, which is
+only asked for when `size` or `IO::SEEK_END` is used: a read that comes back short tells the cache
+where the source ends. format_parser's `RemoteIO` knows its size only after its first read, and
+works as a source because of this.
+
+A `PageCache` is not thread-safe.
+
+## Development
+
+`bundle exec rake` runs the tests, Standard, and regenerates `sig/` from the inline RBS in `lib/`
+with rbs-inline, then type-checks `lib/` with Steep. The benchmarks are in `benchmark/`; see
+[benchmark/RESULTS.md](benchmark/RESULTS.md).
+
+## License
+
+MIT, see [LICENSE](LICENSE).
