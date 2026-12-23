@@ -9,9 +9,9 @@ class PageCache
       data
     end
 
-    #: (String handle) -> String
-    def read(handle)
-      handle
+    #: (String handle, Integer offset, Integer length) -> String
+    def read(handle, offset, length)
+      handle.byteslice(offset, length) || String.new(encoding: Encoding::BINARY)
     end
 
     #: (String handle) -> void

@@ -65,6 +65,7 @@ class PageCache
     @size = nil #: Integer?
     # An empty read only tells us the source ends at or before where it was asked to read
     @limit = nil #: Integer?
+    @recent_page = nil #: Integer?
   end
 
   # The size of the source. Asks the source only if no read has run into its end yet.
@@ -112,6 +113,7 @@ class PageCache
   #: () -> void
   def clear!
     @pages.clear
+    @recent_page = nil
     @store.clear!
   end
 
@@ -144,23 +146,43 @@ class PageCache
   def read_at(offset, length)
     first = offset / @page_size
     last = (offset + length - 1) / @page_size
-    slab = String.new(encoding: Encoding::BINARY)
+    if first == last && (handle = @pages[first])
+      touch(first, handle)
+      return @store.read(handle, offset - first * @page_size, length)
+    end
+
+    out = String.new(capacity: length, encoding: Encoding::BINARY)
+    finish = offset + length
     page = first
     while page <= last
-      break if (end_at = @size || @limit) && page * @page_size >= end_at
+      page_start = page * @page_size
+      break if (end_at = @size || @limit) && page_start >= end_at
 
-      if (handle = @pages.delete(page))
-        @pages[page] = handle
-        slab << @store.read(handle)
+      from = (offset > page_start) ? offset - page_start : 0
+      if (handle = @pages[page])
+        touch(page, handle)
+        to = (finish - page_start < @page_size) ? finish - page_start : @page_size
+        out << @store.read(handle, from, to - from)
         page += 1
       else
         run_end = page
         run_end += 1 while run_end < last && !@pages.key?(run_end + 1)
-        slab << fetch(page, run_end)
+        out << (fetch(page, run_end).byteslice(from, finish - page_start - from) || "")
         page = run_end + 1
       end
     end
-    slab.byteslice(offset - first * @page_size, length) || String.new(encoding: Encoding::BINARY)
+    out
+  end
+
+  # Moves the page to the recent end of the LRU order, which only eviction needs
+  #
+  #: (Integer page, untyped handle) -> void
+  def touch(page, handle)
+    return if @max_pages.nil? || @recent_page == page
+
+    @pages.delete(page)
+    @pages[page] = handle
+    @recent_page = page
   end
 
   # Reads the pages from `first` to `last` from the source in one read
@@ -172,6 +194,7 @@ class PageCache
     wanted = [wanted, @size - offset].min if @size
     @io.seek(offset)
     data = @io.read(wanted) || String.new(encoding: Encoding::BINARY)
+    data = data.b unless data.encoding == Encoding::BINARY
     if @size && data.bytesize < wanted
       raise EOFError, "wanted #{wanted} bytes at #{offset} of #{@size}, got #{data.bytesize}"
     elsif data.empty?
@@ -197,5 +220,6 @@ class PageCache
       end
     end
     @pages[page] = @store.write(data)
+    @recent_page = page
   end
 end

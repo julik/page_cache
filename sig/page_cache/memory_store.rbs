@@ -6,8 +6,8 @@ class PageCache
     # : (String data) -> String
     def write: (String data) -> String
 
-    # : (String handle) -> String
-    def read: (String handle) -> String
+    # : (String handle, Integer offset, Integer length) -> String
+    def read: (String handle, Integer offset, Integer length) -> String
 
     # : (String handle) -> void
     def release: (String handle) -> void

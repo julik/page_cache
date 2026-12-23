@@ -33,7 +33,8 @@ PageCache.new(io,
   left on disk), in page-sized slots that evicted pages free up for reuse. The file is opened on
   the first page written and closed by `#clear!`, so a cache holds one file descriptor, and only
   while it has pages. Use `PageCache.open` with a block, or call `#clear!`, so the descriptors of
-  caches you are done with are not left for the GC to close.
+  caches you are done with are not left for the GC to close. A page read twice in a row is also
+  kept in memory, so runs of small reads in one page do not cost a `pread` each.
 
 A read that spans several missing neighbouring pages reads them from the source in one read.
 

@@ -4,6 +4,9 @@ class PageCache
   # Keeps pages in one anonymous temporary file, in page-sized slots that evicted pages free up
   # for reuse. The file is opened on the first write and closed by `clear!`, so a cache holds
   # at most one file descriptor, and only while it has pages.
+  #
+  # A slot read twice in a row is kept in memory as the hot page, so runs of small reads
+  # in one page do not cost a `pread` each. Other reads `pread` only the bytes asked for.
   class TempfileStore
     # : (Integer page_size) -> void
     def initialize: (Integer page_size) -> void
@@ -11,8 +14,8 @@ class PageCache
     # : (String data) -> Integer
     def write: (String data) -> Integer
 
-    # : (Integer slot) -> String
-    def read: (Integer slot) -> String
+    # : (Integer slot, Integer offset, Integer length) -> String
+    def read: (Integer slot, Integer offset, Integer length) -> String
 
     # : (Integer slot) -> void
     def release: (Integer slot) -> void

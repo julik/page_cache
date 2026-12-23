@@ -259,8 +259,9 @@ class PageCacheTempfileTest < Minitest::Test
     c = store.write("cccc")
 
     assert_equal a, c
-    assert_equal "cccc", store.read(c)
-    assert_equal "bb", store.read(b)
+    assert_equal "cccc", store.read(c, 0, 4)
+    assert_equal "bb", store.read(b, 0, 4)
+    assert_equal "c", store.read(c, 3, 9)
   ensure
     store.clear!
   end

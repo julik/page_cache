@@ -75,6 +75,11 @@ class PageCache
   # : (Integer offset, Integer length) -> String
   def read_at: (Integer offset, Integer length) -> String
 
+  # Moves the page to the recent end of the LRU order, which only eviction needs
+  #
+  # : (Integer page, untyped handle) -> void
+  def touch: (Integer page, untyped handle) -> void
+
   # Reads the pages from `first` to `last` from the source in one read
   #
   # : (Integer first, Integer last) -> String
