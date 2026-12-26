@@ -16,7 +16,7 @@ class RemoteIOTest < Minitest::Test
   end
 
   def test_zip_kit_reads_a_remote_zip_in_few_requests
-    entries = PageCache.open(ZipKit::RemoteIO.new(@server.url), page_size: 64 * 1024) do |io|
+    entries = PageCache.open(ZipKit::RemoteIO.new(@server.url), store: PageCache::MemoryStore.new(page_size: 64 * 1024)) do |io|
       ZipKit::FileReader.read_zip_structure(io: io).tap do |entries|
         entry = entries.find { it.filename == "file-0042.txt" }
         extractor = entry.extractor_from(io)
@@ -36,7 +36,8 @@ class RemoteIOTest < Minitest::Test
   end
 
   def test_zip_kit_remote_io_with_tempfile_store_and_few_pages
-    PageCache.open(ZipKit::RemoteIO.new(@server.url), page_size: 1024, max_pages: 4, store: :tempfile) do |io|
+    store = PageCache::TempfileStore.new(page_size: 1024, max_pages: 4)
+    PageCache.open(ZipKit::RemoteIO.new(@server.url), store: store) do |io|
       entries = ZipKit::FileReader.read_zip_structure(io: io)
 
       assert_equal 300, entries.length
@@ -49,7 +50,7 @@ class RemoteIOTest < Minitest::Test
 
   def test_format_parser_remote_io_as_a_source
     remote = FormatParser::RemoteIO.new(@server.url)
-    io = PageCache.new(remote, page_size: 4096)
+    io = PageCache.new(remote, store: PageCache::MemoryStore.new(page_size: 4096))
 
     eocd_offset = @zip.rindex("PK\x05\x06".b)
     io.seek(eocd_offset - @zip.bytesize, IO::SEEK_END)
@@ -61,7 +62,7 @@ class RemoteIOTest < Minitest::Test
   end
 
   def test_format_parser_parses_a_remote_zip_through_the_cache
-    PageCache.open(FormatParser::RemoteIO.new(@server.url), page_size: 64 * 1024) do |io|
+    PageCache.open(FormatParser::RemoteIO.new(@server.url), store: PageCache::MemoryStore.new(page_size: 64 * 1024)) do |io|
       result = FormatParser.parse(io, natures: [:archive])
 
       assert_equal :zip, result.format
@@ -71,7 +72,7 @@ class RemoteIOTest < Minitest::Test
 
   def test_format_parser_parses_a_remote_png_through_the_cache
     server = RangeServer.new(make_png(640, 480))
-    PageCache.open(FormatParser::RemoteIO.new(server.url), page_size: 4096) do |io|
+    PageCache.open(FormatParser::RemoteIO.new(server.url), store: PageCache::MemoryStore.new(page_size: 4096)) do |io|
       result = FormatParser.parse(io)
 
       assert_equal :png, result.format

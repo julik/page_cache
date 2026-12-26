@@ -19,17 +19,21 @@ end # the cached pages are dropped here, also when the block raises
 Without a block, `PageCache.open` (or `PageCache.new`) returns the cache, and `#clear!` drops its
 pages when you are done. A cleared cache stays usable and reads the source again when asked to.
 
-## Options
+## Stores
+
+The pages live in a store, which is also where the page size and the page limit are set:
 
 ```ruby
-PageCache.new(io,
+store = PageCache::MemoryStore.new(
   page_size: 256 * 1024, # bytes read from the source at a time, and kept together
-  max_pages: nil,        # keep at most this many pages, evicting the least recently used one
-  store: :memory)        # or :tempfile
+  max_pages: nil)        # keep at most this many pages, evicting the least recently used one
+PageCache.new(io, store: store) # MemoryStore.new with these defaults if no store is given
 ```
 
-- `store: :memory` keeps the pages as Strings.
-- `store: :tempfile` keeps them in one anonymous temporary file (already unlinked, so nothing is
+`PageCache::TempfileStore.new` takes the same arguments. Give each cache its own store.
+
+- `MemoryStore` keeps the pages as Strings.
+- `TempfileStore` keeps them in one anonymous temporary file (already unlinked, so nothing is
   left on disk), in page-sized slots that evicted pages free up for reuse. The file is opened on
   the first page written and closed by `#clear!`, so a cache holds one file descriptor, and only
   while it has pages. Use `PageCache.open` with a block, or call `#clear!`, so the descriptors of

@@ -14,10 +14,10 @@ puts "zip of #{zip.size} bytes, 5000 entries"
 read = ->(io) { ZipKit::FileReader.read_zip_structure(io: io) }
 configs = {
   "File, no cache" => ->(f) { f },
-  "PageCache :memory" => ->(f) { PageCache.new(f) },
-  "PageCache :memory, 4 pages" => ->(f) { PageCache.new(f, max_pages: 4) },
-  "PageCache :tempfile" => ->(f) { PageCache.new(f, store: :tempfile) },
-  "PageCache :tempfile, 4 pages" => ->(f) { PageCache.new(f, store: :tempfile, max_pages: 4) }
+  "PageCache, MemoryStore" => ->(f) { PageCache.new(f) },
+  "PageCache, MemoryStore, 4 pages" => ->(f) { PageCache.new(f, store: PageCache::MemoryStore.new(max_pages: 4)) },
+  "PageCache, TempfileStore" => ->(f) { PageCache.new(f, store: PageCache::TempfileStore.new) },
+  "PageCache, TempfileStore, 4 pages" => ->(f) { PageCache.new(f, store: PageCache::TempfileStore.new(max_pages: 4)) }
 }
 
 puts "== reads reaching the source, cold cache (256 KB pages)"

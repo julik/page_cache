@@ -4,7 +4,7 @@ require "test_helper"
 
 module PageCacheBehaviour
   def cache(io, **options)
-    PageCache.new(io, store: store, **options)
+    PageCache.new(io, store: store_class.new(**options))
   end
 
   def setup
@@ -173,7 +173,7 @@ module PageCacheBehaviour
   end
 
   def test_open_yields_and_clears
-    result = PageCache.open(@source, page_size: 4, store: store) do |io|
+    result = PageCache.open(@source, store: store_class.new(page_size: 4)) do |io|
       io.read(4)
       assert_match(/cached_pages=1/, io.inspect)
       :done
@@ -185,7 +185,7 @@ module PageCacheBehaviour
   def test_open_clears_on_error
     kept = nil
     assert_raises(RuntimeError) do
-      PageCache.open(@source, store: store) do |io|
+      PageCache.open(@source, store: store_class.new) do |io|
         kept = io
         io.read(1)
         raise "boom"
@@ -195,7 +195,7 @@ module PageCacheBehaviour
   end
 
   def test_open_without_a_block_returns_the_cache
-    assert_kind_of PageCache, PageCache.open(@source, store: store)
+    assert_kind_of PageCache, PageCache.open(@source, store: store_class.new)
   end
 
   def test_inspect_leaves_out_the_pages
@@ -209,20 +209,19 @@ module PageCacheBehaviour
     assert_raises(ArgumentError) { @io.seek(0, 42) }
     assert_raises(ArgumentError) { cache(@source, page_size: 0) }
     assert_raises(ArgumentError) { cache(@source, max_pages: 0) }
-    assert_raises(ArgumentError) { PageCache.new(@source, store: :disk) }
   end
 end
 
 class PageCacheMemoryTest < Minitest::Test
   include PageCacheBehaviour
 
-  def store = :memory
+  def store_class = PageCache::MemoryStore
 end
 
 class PageCacheTempfileTest < Minitest::Test
   include PageCacheBehaviour
 
-  def store = :tempfile
+  def store_class = PageCache::TempfileStore
 
   def test_one_file_per_cache_closed_by_clear
     files = []
@@ -246,7 +245,7 @@ class PageCacheTempfileTest < Minitest::Test
   end
 
   def test_evicted_slots_are_reused
-    store = PageCache::TempfileStore.new(4)
+    store = PageCache::TempfileStore.new(page_size: 4)
     a = store.write("aaaa")
     b = store.write("bb")
     store.release(a)

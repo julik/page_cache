@@ -1,0 +1,19 @@
+# Generated from lib/page_cache/store.rb with RBS::Inline
+
+class PageCache
+  # What every store is configured with: how big a page is, and how many pages the cache keeps
+  # (past `max_pages`, the least recently used page goes; `nil` keeps them all)
+  class Store
+    attr_reader page_size: Integer
+
+    attr_reader max_pages: Integer?
+
+    # : (?page_size: Integer, ?max_pages: Integer?) -> void
+    def initialize: (?page_size: Integer, ?max_pages: Integer?) -> void
+
+    private
+
+    # : (untyped value) -> bool
+    def positive_integer?: (untyped value) -> bool
+  end
+end

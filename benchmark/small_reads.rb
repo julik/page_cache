@@ -21,10 +21,10 @@ end
 wrappers = {
   "StringIO, no cache" => -> { StringIO.new(DATA) },
   "Care (format_parser)" => -> { Care::IOWrapper.new(StringIO.new(DATA), page_size: PAGE) },
-  "PageCache :memory" => -> { PageCache.new(StringIO.new(DATA), page_size: PAGE) },
-  "PageCache :memory, 16 pages" => -> { PageCache.new(StringIO.new(DATA), page_size: PAGE, max_pages: 16) },
-  "PageCache :tempfile" => -> { PageCache.new(StringIO.new(DATA), page_size: PAGE, store: :tempfile) },
-  "PageCache :tempfile, 16 pages" => -> { PageCache.new(StringIO.new(DATA), page_size: PAGE, store: :tempfile, max_pages: 16) }
+  "PageCache, MemoryStore" => -> { PageCache.new(StringIO.new(DATA), store: PageCache::MemoryStore.new(page_size: PAGE)) },
+  "PageCache, MemoryStore, 16 pages" => -> { PageCache.new(StringIO.new(DATA), store: PageCache::MemoryStore.new(page_size: PAGE, max_pages: 16)) },
+  "PageCache, TempfileStore" => -> { PageCache.new(StringIO.new(DATA), store: PageCache::TempfileStore.new(page_size: PAGE)) },
+  "PageCache, TempfileStore, 16 pages" => -> { PageCache.new(StringIO.new(DATA), store: PageCache::TempfileStore.new(page_size: PAGE, max_pages: 16)) }
 }
 
 {"16-byte sequential reads over 2 MB" => ->(io) { sequential(io) },

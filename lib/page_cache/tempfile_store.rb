@@ -10,10 +10,10 @@ class PageCache
   #
   # A slot read twice in a row is kept in memory as the hot page, so runs of small reads
   # in one page do not cost a `pread` each. Other reads `pread` only the bytes asked for.
-  class TempfileStore
-    #: (Integer page_size) -> void
-    def initialize(page_size)
-      @page_size = page_size
+  class TempfileStore < Store
+    #: (?page_size: Integer, ?max_pages: Integer?) -> void
+    def initialize(page_size: DEFAULT_PAGE_SIZE, max_pages: nil)
+      super
       @file = nil #: File?
       @lengths = [] #: Array[Integer]
       @free = [] #: Array[Integer]

@@ -19,25 +19,25 @@ class PageCache
 
   DEFAULT_PAGE_SIZE: Integer
 
-  @store: MemoryStore | TempfileStore
-
   # Creates a cache around `io`. With a block, yields it, clears it when the block is done
   # and returns the block's value.
   #
-  # : (_Source io, ?page_size: Integer, ?max_pages: Integer?, ?store: Symbol) -> PageCache
-  # : [T] (_Source io, ?page_size: Integer, ?max_pages: Integer?, ?store: Symbol) { (PageCache) -> T } -> T
-  def self.open: (_Source io, ?page_size: Integer, ?max_pages: Integer?, ?store: Symbol) -> PageCache
-               | [T] (_Source io, ?page_size: Integer, ?max_pages: Integer?, ?store: Symbol) { (PageCache) -> T } -> T
+  # : (_Source io, ?store: MemoryStore | TempfileStore) -> PageCache
+  # : [T] (_Source io, ?store: MemoryStore | TempfileStore) { (PageCache) -> T } -> T
+  def self.open: (_Source io, ?store: MemoryStore | TempfileStore) -> PageCache
+               | [T] (_Source io, ?store: MemoryStore | TempfileStore) { (PageCache) -> T } -> T
 
-  attr_reader page_size: Integer
+  attr_reader store: MemoryStore | TempfileStore
 
-  attr_reader max_pages: Integer?
+  @max_pages: Integer?
 
-  # `max_pages` bounds how many pages are kept: past it, the least recently used page goes.
-  # `store: :tempfile` keeps the pages in one anonymous temporary file instead of in memory.
+  @page_size: Integer
+
+  # The store holds the pages and says how big they are and how many to keep. Give each cache
+  # its own store.
   #
-  # : (_Source io, ?page_size: Integer, ?max_pages: Integer?, ?store: Symbol) -> void
-  def initialize: (_Source io, ?page_size: Integer, ?max_pages: Integer?, ?store: Symbol) -> void
+  # : (_Source io, ?store: MemoryStore | TempfileStore) -> void
+  def initialize: (_Source io, ?store: MemoryStore | TempfileStore) -> void
 
   # The size of the source. The first call reads the first page, then asks the source - unless
   # the first page came back short, which makes its length the size.
@@ -58,7 +58,7 @@ class PageCache
   # : (?Integer? n_bytes) -> String?
   def read: (?Integer? n_bytes) -> String?
 
-  # Drops every cached page and, for `store: :tempfile`, closes the file. The cache stays usable
+  # Drops every cached page and, with a `TempfileStore`, closes the file. The cache stays usable
   # and reads the source again when asked to.
   #
   # : () -> void
@@ -70,9 +70,6 @@ class PageCache
   def inspect: () -> String
 
   private
-
-  # : (untyped value) -> bool
-  def positive_integer?: (untyped value) -> bool
 
   # : (Integer offset, Integer length) -> String
   def read_at: (Integer offset, Integer length) -> String

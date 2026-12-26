@@ -12,6 +12,7 @@ require_relative "page_cache/version"
 # anything else, and the source is asked for its size after that read, since format_parser's
 # `RemoteIO` only knows its size once it has read something. Not thread-safe.
 class PageCache
+  autoload :Store, "#{__dir__}/page_cache/store"
   autoload :MemoryStore, "#{__dir__}/page_cache/memory_store"
   autoload :TempfileStore, "#{__dir__}/page_cache/tempfile_store"
 
@@ -24,15 +25,13 @@ class PageCache
 
   DEFAULT_PAGE_SIZE = 256 * 1024 #: Integer
 
-  # @rbs @store: MemoryStore | TempfileStore
-
   # Creates a cache around `io`. With a block, yields it, clears it when the block is done
   # and returns the block's value.
   #
-  #: (_Source io, ?page_size: Integer, ?max_pages: Integer?, ?store: Symbol) -> PageCache
-  #: [T] (_Source io, ?page_size: Integer, ?max_pages: Integer?, ?store: Symbol) { (PageCache) -> T } -> T
-  def self.open(io, page_size: DEFAULT_PAGE_SIZE, max_pages: nil, store: :memory)
-    cache = new(io, page_size: page_size, max_pages: max_pages, store: store)
+  #: (_Source io, ?store: MemoryStore | TempfileStore) -> PageCache
+  #: [T] (_Source io, ?store: MemoryStore | TempfileStore) { (PageCache) -> T } -> T
+  def self.open(io, store: MemoryStore.new)
+    cache = new(io, store: store)
     return cache unless block_given?
 
     begin
@@ -42,25 +41,20 @@ class PageCache
     end
   end
 
-  attr_reader :page_size #: Integer
-  attr_reader :max_pages #: Integer?
+  attr_reader :store #: MemoryStore | TempfileStore
 
-  # `max_pages` bounds how many pages are kept: past it, the least recently used page goes.
-  # `store: :tempfile` keeps the pages in one anonymous temporary file instead of in memory.
+  # @rbs @page_size: Integer
+  # @rbs @max_pages: Integer?
+
+  # The store holds the pages and says how big they are and how many to keep. Give each cache
+  # its own store.
   #
-  #: (_Source io, ?page_size: Integer, ?max_pages: Integer?, ?store: Symbol) -> void
-  def initialize(io, page_size: DEFAULT_PAGE_SIZE, max_pages: nil, store: :memory)
-    raise ArgumentError, "page_size must be a positive Integer, got #{page_size.inspect}" unless positive_integer?(page_size)
-    raise ArgumentError, "max_pages must be nil or a positive Integer, got #{max_pages.inspect}" if max_pages && !positive_integer?(max_pages)
-
-    @store = case store
-    when :memory then MemoryStore.new
-    when :tempfile then TempfileStore.new(page_size)
-    else raise ArgumentError, "store must be :memory or :tempfile, got #{store.inspect}"
-    end
+  #: (_Source io, ?store: MemoryStore | TempfileStore) -> void
+  def initialize(io, store: MemoryStore.new)
     @io = io
-    @page_size = page_size
-    @max_pages = max_pages
+    @store = store
+    @page_size = store.page_size
+    @max_pages = store.max_pages
     @pages = {} #: Hash[Integer, untyped]
     @pos = 0
     @size = nil #: Integer?
@@ -114,7 +108,7 @@ class PageCache
     data
   end
 
-  # Drops every cached page and, for `store: :tempfile`, closes the file. The cache stays usable
+  # Drops every cached page and, with a `TempfileStore`, closes the file. The cache stays usable
   # and reads the source again when asked to.
   #
   #: () -> void
@@ -133,11 +127,6 @@ class PageCache
   end
 
   private
-
-  #: (untyped value) -> bool
-  def positive_integer?(value)
-    value.is_a?(Integer) && value.positive?
-  end
 
   #: (Integer offset, Integer length) -> String
   def read_at(offset, length)

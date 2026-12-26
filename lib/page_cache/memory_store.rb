@@ -3,7 +3,7 @@
 
 class PageCache
   # Keeps pages as Strings: the handle of a page is the page itself
-  class MemoryStore
+  class MemoryStore < Store
     #: (String data) -> String
     def write(data)
       data
