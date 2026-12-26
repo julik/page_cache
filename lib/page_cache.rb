@@ -8,8 +8,9 @@ require_relative "page_cache/version"
 # an HTTP request (as with the `RemoteIO` of format_parser or zip_kit).
 #
 # Supports the subset of IO that format_parser and zip_kit use: `read`, `seek`, `pos`/`tell` and
-# `size`. The source needs `seek(offset)`, `read(n_bytes)` and, only when `size` or `IO::SEEK_END`
-# is used, `size`. Not thread-safe.
+# `size`. The source needs `seek(offset)`, `read(n_bytes)` and `size`. The first page is read before
+# anything else, and the source is asked for its size after that read, since format_parser's
+# `RemoteIO` only knows its size once it has read something. Not thread-safe.
 class PageCache
   autoload :MemoryStore, "#{__dir__}/page_cache/memory_store"
   autoload :TempfileStore, "#{__dir__}/page_cache/tempfile_store"
@@ -63,16 +64,18 @@ class PageCache
     @pages = {} #: Hash[Integer, untyped]
     @pos = 0
     @size = nil #: Integer?
-    # An empty read only tells us the source ends at or before where it was asked to read
-    @limit = nil #: Integer?
     @recent_page = nil #: Integer?
   end
 
-  # The size of the source. Asks the source only if no read has run into its end yet.
+  # The size of the source. The first call reads the first page, then asks the source - unless
+  # the first page came back short, which makes its length the size.
   #
   #: () -> Integer
   def size
-    @size ||= @io.size
+    @size ||= begin
+      fetch(0, 0)
+      @size || @io.size
+    end
   end
 
   #: (Integer offset, ?Integer whence) -> Integer
@@ -90,13 +93,17 @@ class PageCache
   end
 
   attr_reader :pos #: Integer
-  alias_method :tell, :pos
+
+  #: () -> Integer
+  def tell
+    @pos
+  end
 
   # Follows IO#read: `nil` at the end for `read(n)`, an empty String for `read(0)` and `read(nil)`
   #
   #: (?Integer? n_bytes) -> String?
   def read(n_bytes = nil)
-    return read_to_end if n_bytes.nil?
+    return read([size - @pos, 0].max) || String.new(encoding: Encoding::BINARY) if n_bytes.nil?
     raise ArgumentError, "negative length #{n_bytes} given" if n_bytes.negative?
     return String.new(encoding: Encoding::BINARY) if n_bytes.zero?
 
@@ -132,16 +139,6 @@ class PageCache
     value.is_a?(Integer) && value.positive?
   end
 
-  #: () -> String
-  def read_to_end
-    out = String.new(encoding: Encoding::BINARY)
-    while (chunk = read(@size ? [@size - @pos, @page_size].max : @page_size))
-      out << chunk
-      break if chunk.bytesize < @page_size
-    end
-    out
-  end
-
   #: (Integer offset, Integer length) -> String
   def read_at(offset, length)
     first = offset / @page_size
@@ -151,13 +148,15 @@ class PageCache
       return @store.read(handle, offset - first * @page_size, length)
     end
 
-    out = String.new(capacity: length, encoding: Encoding::BINARY)
-    finish = offset + length
+    end_at = size
+    return String.new(encoding: Encoding::BINARY) if offset >= end_at
+
+    finish = [offset + length, end_at].min
+    last = (finish - 1) / @page_size
+    out = String.new(capacity: finish - offset, encoding: Encoding::BINARY)
     page = first
     while page <= last
       page_start = page * @page_size
-      break if (end_at = @size || @limit) && page_start >= end_at
-
       from = (offset > page_start) ? offset - page_start : 0
       if (handle = @pages[page])
         touch(page, handle)
@@ -195,12 +194,10 @@ class PageCache
     @io.seek(offset)
     data = @io.read(wanted) || String.new(encoding: Encoding::BINARY)
     data = data.b unless data.encoding == Encoding::BINARY
-    if @size && data.bytesize < wanted
-      raise EOFError, "wanted #{wanted} bytes at #{offset} of #{@size}, got #{data.bytesize}"
-    elsif data.empty?
-      @limit = [@limit || offset, offset].min
-    elsif data.bytesize < wanted
-      @size = offset + data.bytesize
+    if data.bytesize < wanted
+      raise EOFError, "wanted #{wanted} bytes at #{offset} of #{@size}, got #{data.bytesize}" if @size
+
+      @size = offset + data.bytesize # only the first page is read before the size is known
     end
 
     n_pages = (data.bytesize + @page_size - 1) / @page_size

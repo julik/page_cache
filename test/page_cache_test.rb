@@ -24,7 +24,7 @@ module PageCacheBehaviour
   def test_neighbouring_missing_pages_are_read_together
     @io.seek(3)
     assert_equal "345678", @io.read(6)
-    assert_equal [[0, 12]], @source.reads
+    assert_equal [[0, 4], [4, 6]], @source.reads
   end
 
   def test_only_missing_pages_are_read
@@ -33,7 +33,7 @@ module PageCacheBehaviour
     @io.seek(0)
 
     assert_equal "0123456789", @io.read(10)
-    assert_equal [[4, 4], [0, 4], [8, 4]], @source.reads
+    assert_equal [[0, 4], [4, 4], [8, 2]], @source.reads
   end
 
   def test_reads_at_the_end_follow_io
@@ -51,8 +51,8 @@ module PageCacheBehaviour
     assert_equal Encoding::BINARY, @io.read.encoding
   end
 
-  def test_read_to_the_end_without_a_size
-    io = cache(SizelessIO.new("0123456789".b), page_size: 4)
+  def test_read_to_the_end_of_a_source_with_a_size_only_after_a_read
+    io = cache(SizeAfterReadIO.new("0123456789".b), page_size: 4)
 
     assert_equal "0123456789", io.read
   end
@@ -79,33 +79,27 @@ module PageCacheBehaviour
     assert_equal 8, io.size
   end
 
-  def test_never_asks_the_source_for_its_size_to_read # format_parser's RemoteIO raises then
-    source = SizelessIO.new("0123456789".b)
+  def test_reads_the_first_page_before_asking_the_source_for_its_size # format_parser's RemoteIO raises before
+    source = SizeAfterReadIO.new("0123456789".b)
     io = cache(source, page_size: 4)
 
-    assert_equal "2345", io.tap { it.seek(2) }.read(4)
-    assert_equal "89", io.tap { it.seek(8) }.read(5)
-    assert_nil io.read(1)
-    assert_equal 10, io.size # learned from the short read
+    io.seek(-3, IO::SEEK_END)
+    assert_equal "789", io.read(3)
+    assert_equal [[0, 4], [4, 6]], source.reads # pages 1 and 2 together, clamped to the end
   end
 
-  def test_a_read_past_the_end_does_not_make_up_a_size
-    io = cache(SizelessIO.new("0123456789".b), page_size: 4)
-    io.seek(20)
+  def test_a_first_page_that_comes_back_short_is_the_size
+    io = cache(SizelessIO.new("abc".b), page_size: 4)
 
-    assert_nil io.read(1)
-    io.seek(6)
-    assert_equal "6789", io.read(10)
-    assert_nil io.read(1)
-    assert_equal 10, io.size
+    assert_equal 3, io.size
+    assert_equal "bc", io.tap { it.seek(1) }.read(10)
   end
 
-  def test_does_not_read_past_a_known_size
-    @io.size
+  def test_does_not_read_past_the_end
     @io.seek(20)
 
     assert_nil @io.read(4)
-    assert_empty @source.reads
+    assert_equal [[0, 4]], @source.reads
   end
 
   def test_a_source_shorter_than_its_size_raises
@@ -129,7 +123,7 @@ module PageCacheBehaviour
     data = random.bytes(5000)
     [nil, 1, 3].each do |max_pages|
       plain = StringIO.new(data)
-      cached = cache(SizelessIO.new(data), page_size: 64, max_pages: max_pages)
+      cached = cache(SizeAfterReadIO.new(data), page_size: 64, max_pages: max_pages)
       1000.times do
         offset = random.rand(5200)
         length = random.rand(300)

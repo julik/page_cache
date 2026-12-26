@@ -17,7 +17,15 @@ class CountingIO < StringIO
   end
 end
 
-# Like format_parser's RemoteIO before its first read: has no size to give
+# Like format_parser's RemoteIO: knows its size only once it has read something
+class SizeAfterReadIO < CountingIO
+  def size
+    raise "size asked for before a read" if reads.empty?
+    super
+  end
+end
+
+# Has no size to give at all
 class SizelessIO < CountingIO
   def size
     raise "size asked for"

@@ -48,10 +48,15 @@ The subset of IO that format_parser and zip_kit use, and no more:
 - `pos` and `tell`
 - `size`
 
-The source needs `seek(offset)` (called with one argument), `read(n_bytes)` and `size`, which is
-only asked for when `size` or `IO::SEEK_END` is used: a read that comes back short tells the cache
-where the source ends. format_parser's `RemoteIO` knows its size only after its first read, and
-works as a source because of this.
+The source needs `seek(offset)` (called with one argument), `read(n_bytes)` and `size`.
+
+The first page is always read before anything else - the first `read`, `size` or `IO::SEEK_END` -
+and the source is asked for its size after that read. format_parser's `RemoteIO` knows its size only
+once it has read something, so it works as a source because of this; zip_kit's `RemoteIO` asks the
+server. If the first page comes back short, its length is the size and the source is not asked.
+Knowing the size up front means no read ever goes past the end of the source. The cost is one read
+of the first page for callers that would not have read it otherwise, like zip_kit reading only the
+central directory (`read_local_headers: false`).
 
 A `PageCache` is not thread-safe.
 

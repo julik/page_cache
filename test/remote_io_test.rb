@@ -51,17 +51,17 @@ class RemoteIOTest < Minitest::Test
     remote = FormatParser::RemoteIO.new(@server.url)
     io = PageCache.new(remote, page_size: 4096)
 
-    assert_equal "PK\x03\x04".b, io.read(4) # before the RemoteIO knows its size
     eocd_offset = @zip.rindex("PK\x05\x06".b)
     io.seek(eocd_offset - @zip.bytesize, IO::SEEK_END)
     assert_equal @zip.byteslice(eocd_offset..), io.read(100)
+    io.seek(0)
+    assert_equal "PK\x03\x04".b, io.read(4)
     assert_nil io.tap { it.seek(@zip.bytesize) }.read(1)
     assert_equal @zip.bytesize, io.size
   end
 
   def test_format_parser_parses_a_remote_zip_through_the_cache
     PageCache.open(FormatParser::RemoteIO.new(@server.url), page_size: 64 * 1024) do |io|
-      io.read(1) # format_parser's RemoteIO knows its size only after a read
       result = FormatParser.parse(io, natures: [:archive])
 
       assert_equal :zip, result.format
@@ -72,7 +72,6 @@ class RemoteIOTest < Minitest::Test
   def test_format_parser_parses_a_remote_png_through_the_cache
     server = RangeServer.new(make_png(640, 480))
     PageCache.open(FormatParser::RemoteIO.new(server.url), page_size: 4096) do |io|
-      io.read(1)
       result = FormatParser.parse(io)
 
       assert_equal :png, result.format

@@ -5,8 +5,9 @@
 # an HTTP request (as with the `RemoteIO` of format_parser or zip_kit).
 #
 # Supports the subset of IO that format_parser and zip_kit use: `read`, `seek`, `pos`/`tell` and
-# `size`. The source needs `seek(offset)`, `read(n_bytes)` and, only when `size` or `IO::SEEK_END`
-# is used, `size`. Not thread-safe.
+# `size`. The source needs `seek(offset)`, `read(n_bytes)` and `size`. The first page is read before
+# anything else, and the source is asked for its size after that read, since format_parser's
+# `RemoteIO` only knows its size once it has read something. Not thread-safe.
 class PageCache
   interface _Source
     def seek: (Integer) -> untyped
@@ -38,7 +39,8 @@ class PageCache
   # : (_Source io, ?page_size: Integer, ?max_pages: Integer?, ?store: Symbol) -> void
   def initialize: (_Source io, ?page_size: Integer, ?max_pages: Integer?, ?store: Symbol) -> void
 
-  # The size of the source. Asks the source only if no read has run into its end yet.
+  # The size of the source. The first call reads the first page, then asks the source - unless
+  # the first page came back short, which makes its length the size.
   #
   # : () -> Integer
   def size: () -> Integer
@@ -47,6 +49,9 @@ class PageCache
   def seek: (Integer offset, ?Integer whence) -> Integer
 
   attr_reader pos: Integer
+
+  # : () -> Integer
+  def tell: () -> Integer
 
   # Follows IO#read: `nil` at the end for `read(n)`, an empty String for `read(0)` and `read(nil)`
   #
@@ -68,9 +73,6 @@ class PageCache
 
   # : (untyped value) -> bool
   def positive_integer?: (untyped value) -> bool
-
-  # : () -> String
-  def read_to_end: () -> String
 
   # : (Integer offset, Integer length) -> String
   def read_at: (Integer offset, Integer length) -> String
