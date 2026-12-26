@@ -163,6 +163,18 @@ module PageCacheBehaviour
     assert_empty @source.reads
   end
 
+  def test_a_read_does_not_evict_cached_pages_it_has_not_reached_yet
+    source = CountingIO.new("0123456789abcdef".b)
+    io = cache(source, page_size: 4, max_pages: 3)
+    io.seek(12)
+    io.read(1)
+    source.reads.clear
+
+    io.seek(0)
+    assert_equal "0123456789abcdef", io.read(16)
+    assert_equal [[4, 8]], source.reads # pages 1 and 2 only: storing them must not push out page 3
+  end
+
   def test_clear_drops_the_pages
     @io.read(4)
     @io.clear!

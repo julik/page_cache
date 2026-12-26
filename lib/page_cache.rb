@@ -142,7 +142,9 @@ class PageCache
 
     finish = [offset + length, end_at].min
     last = (finish - 1) / @page_size
-    out = String.new(capacity: finish - offset, encoding: Encoding::BINARY)
+    # Take what the cached pages have before fetching anything, since storing the fetched pages
+    # may evict cached pages further along this read
+    parts = [] #: Array[String | [Integer, Integer]]
     page = first
     while page <= last
       page_start = page * @page_size
@@ -150,13 +152,25 @@ class PageCache
       if (handle = @pages[page])
         touch(page, handle)
         to = (finish - page_start < @page_size) ? finish - page_start : @page_size
-        out << @store.read(handle, from, to - from)
+        parts << @store.read(handle, from, to - from)
         page += 1
       else
         run_end = page
         run_end += 1 while run_end < last && !@pages.key?(run_end + 1)
-        out << (fetch(page, run_end).byteslice(from, finish - page_start - from) || "")
+        parts << [page, run_end]
         page = run_end + 1
+      end
+    end
+
+    out = String.new(capacity: finish - offset, encoding: Encoding::BINARY)
+    parts.each do |part|
+      if part.is_a?(String)
+        out << part
+      else
+        run_first, run_last = part
+        run_start = run_first * @page_size
+        skip = (offset > run_start) ? offset - run_start : 0
+        out << (fetch(run_first, run_last).byteslice(skip, finish - run_start - skip) || "")
       end
     end
     out
