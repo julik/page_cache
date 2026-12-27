@@ -62,6 +62,16 @@ module PageCacheBehaviour
     assert_equal Encoding::BINARY, @io.read(0).encoding
   end
 
+  def test_returns_binary_strings_from_a_text_source
+    text = "héllo wörld"
+    io = cache(TextIO.new(text), page_size: 4)
+    assert_equal text.b, io.read(text.bytesize)
+    io.seek(1)
+    read = io.read(2) # inside one cached page, which is returned as stored
+    assert_equal Encoding::BINARY, read.encoding
+    assert_equal text.byteslice(1, 2).b, read
+  end
+
   def test_an_empty_source
     io = cache(StringIO.new("".b))
 
@@ -153,6 +163,27 @@ module PageCacheBehaviour
     assert_equal [[2, 2]], @source.reads
   end
 
+  def test_a_read_over_cached_pages_makes_them_the_most_recent
+    source = CountingIO.new("0123456789abcdef".b)
+    io = cache(source, page_size: 4, max_pages: 3)
+    [0, 4, 8].each do |offset|
+      io.seek(offset)
+      io.read(1)
+    end
+    io.seek(0)
+    io.read(8) # pages 0 and 1, both cached, so page 2 is now the oldest
+    io.seek(12)
+    io.read(1) # page 3 pushes out page 2
+    source.reads.clear
+
+    io.seek(0)
+    io.read(8)
+    assert_empty source.reads
+    io.seek(8)
+    io.read(1)
+    assert_equal [[8, 4]], source.reads
+  end
+
   def test_a_read_over_more_pages_than_kept
     io = cache(@source, page_size: 2, max_pages: 2)
 
@@ -161,6 +192,20 @@ module PageCacheBehaviour
     io.seek(6)
     assert_equal "6789", io.read(4)
     assert_empty @source.reads
+  end
+
+  def test_a_read_over_more_pages_than_kept_stores_only_the_last_ones
+    io = cache(@source, page_size: 2, max_pages: 2)
+    writes = 0
+    io.store.singleton_class.prepend(Module.new do
+      define_method(:write) do |data|
+        writes += 1
+        super(data)
+      end
+    end)
+
+    io.read(10)
+    assert_equal 3, writes # page 0 for the size, then pages 3 and 4 of the run 1..4
   end
 
   def test_a_read_does_not_evict_cached_pages_it_has_not_reached_yet
@@ -254,6 +299,37 @@ class PageCacheTempfileTest < Minitest::Test
     end
   ensure
     @io.clear!
+  end
+
+  def test_the_file_is_never_linked_on_disk
+    store = PageCache::TempfileStore.new(page_size: 4)
+    store.write("abcd")
+    assert_equal 0, store.instance_variable_get(:@file).stat.nlink
+  ensure
+    store.clear!
+  end
+
+  def test_reads_in_one_slot_pread_it_once_it_is_hot
+    store = PageCache::TempfileStore.new(page_size: 4)
+    a = store.write("abcd")
+    b = store.write("efgh")
+    c = store.write("ijkl")
+    preads = 0
+    store.instance_variable_get(:@file).singleton_class.prepend(Module.new do
+      define_method(:pread) do |*args|
+        preads += 1
+        super(*args)
+      end
+    end)
+
+    assert_equal %w[a b c d], (0..3).map { store.read(a, it, 1) }
+    assert_equal 2, preads # the second read makes the slot hot
+    assert_equal "e", store.read(b, 0, 1)
+    store.release(c)
+    assert_equal "bc", store.read(a, 1, 2)
+    assert_equal 3, preads # reading another slot once, or releasing one, leaves the hot page alone
+  ensure
+    store.clear!
   end
 
   def test_evicted_slots_are_reused

@@ -31,3 +31,10 @@ class SizelessIO < CountingIO
     raise "size asked for"
   end
 end
+
+# Returns UTF-8 Strings, where StringIO and File return binary ones for read(n)
+class TextIO < StringIO
+  def read(n_bytes = nil)
+    super&.force_encoding(Encoding::UTF_8)
+  end
+end
