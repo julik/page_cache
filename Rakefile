@@ -14,7 +14,7 @@ desc "Regenerate sig/ from the inline RBS annotations in lib/, validate it and t
 task :types do
   rm_rf "sig"
   sh "bundle exec rbs-inline --output=sig lib"
-  sh "bundle exec rbs -I sig validate"
+  sh "bundle exec rbs -I sig -I sig-external validate"
   sh "bundle exec steep check"
 end
 

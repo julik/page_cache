@@ -126,3 +126,6 @@ ignore:
 - id: 7a540028b214
   reason: The recent slot only decides when a slot becomes the hot page; reads return
     the same bytes either way
+- id: 5656eb994d22
+  reason: 'Start-up and reset nils: the ivars are nil anyway, and true never equals
+    a page or slot number'

@@ -16,4 +16,5 @@ Gem::Specification.new do |spec|
   spec.required_ruby_version = ">= 3.4"
   spec.files = Dir["lib/**/*.rb", "sig/**/*.rbs", "README.md", "CHANGELOG.md", "LICENSE"]
   spec.require_paths = ["lib"]
+  spec.add_dependency "measurometer", "~> 1.3"
 end

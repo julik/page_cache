@@ -8,6 +8,8 @@
 # `size`. The source needs `seek(offset)`, `read(n_bytes)` and `size`. The first page is read before
 # anything else, and the source is asked for its size after that read, since format_parser's
 # `RemoteIO` only knows its size once it has read something. Not thread-safe.
+#
+# Reports how well it did through Measurometer when cleared: see "Metrics" in the README.
 class PageCache
   interface _Source
     def seek: (Integer) -> untyped
@@ -28,6 +30,20 @@ class PageCache
                | [T] (_Source io, ?store: MemoryStore | TempfileStore) { (PageCache) -> T } -> T
 
   attr_reader store: MemoryStore | TempfileStore
+
+  @stored_bytes: Integer
+
+  @evictions: Integer
+
+  @source_bytes: Integer
+
+  @source_reads: Integer
+
+  @read_bytes: Integer
+
+  @misses: Integer
+
+  @reads: Integer
 
   @max_pages: Integer?
 
@@ -58,8 +74,8 @@ class PageCache
   # : (?Integer? n_bytes) -> String?
   def read: (?Integer? n_bytes) -> String?
 
-  # Drops every cached page and, with a `TempfileStore`, closes the file. The cache stays usable
-  # and reads the source again when asked to.
+  # Reports the metrics for the cache's life so far, drops every cached page and, with a
+  # `TempfileStore`, closes the file. The cache stays usable and reads the source again when asked to.
   #
   # : () -> void
   def clear!: () -> void
@@ -70,6 +86,12 @@ class PageCache
   def inspect: () -> String
 
   private
+
+  # : () -> void
+  def reset_stats: () -> void
+
+  # : () -> void
+  def report_stats: () -> void
 
   # : (Integer offset, Integer length) -> String
   def read_at: (Integer offset, Integer length) -> String

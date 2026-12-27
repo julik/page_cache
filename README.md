@@ -71,6 +71,33 @@ central directory (`read_local_headers: false`).
 
 A `PageCache` is not thread-safe.
 
+## Metrics
+
+The cache reports through [Measurometer](https://github.com/julik/measurometer), so add a driver
+(`Measurometer.drivers << Appsignal`, or a `Measurometer::StatsdDriver`) to see them.
+
+A read only adds to counters on the cache. `#clear!` sends them as one distribution value each,
+covering the cache's life since it was made or last cleared, and starts over. `PageCache.open`
+with a block clears, and so reports, when the block is done. A cache that never reads the source
+reports nothing, and one that is never cleared reports nothing either.
+
+| Metric | Value |
+| --- | --- |
+| `page_cache.reads` | Reads that returned bytes |
+| `page_cache.hits` | Reads served from cached pages alone |
+| `page_cache.misses` | Reads that had to read the source (including the first read, which reads the first page) |
+| `page_cache.hit_percent` | `hits` as a percentage of `reads`; left out without reads |
+| `page_cache.read_bytes` | Bytes returned to the caller |
+| `page_cache.source_reads` | Reads of the source |
+| `page_cache.source_bytes` | Bytes read from the source |
+| `page_cache.read_amplification` | `source_bytes / read_bytes`: above 1, pages bring in more than is read, so try smaller pages; below 1, cached bytes are read more than once; left out without reads |
+| `page_cache.stored_pages` | Pages held at `#clear!` |
+| `page_cache.stored_bytes` | Bytes held at `#clear!`: what the cache cost in memory or in the tempfile |
+| `page_cache.evictions` | Pages evicted to stay within `max_pages`; many, with many misses, says `max_pages` is too low |
+
+Each read of the source is also wrapped in `Measurometer.instrument("page_cache.source_read")`, which
+times it.
+
 ## Development
 
 `bundle exec rake` runs the tests, Standard, and regenerates `sig/` from the inline RBS in `lib/`

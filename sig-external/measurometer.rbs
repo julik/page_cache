@@ -1,0 +1,5 @@
+# The part of Measurometer page_cache calls; the gem ships no signatures
+module Measurometer
+  def self.instrument: [T] (String block_name) { () -> T } -> T
+  def self.add_distribution_value: (String value_path, Numeric value, ?Hash[untyped, untyped] tags) -> nil
+end

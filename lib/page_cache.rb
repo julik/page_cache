@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 # rbs_inline: enabled
 
+require "measurometer"
 require_relative "page_cache/version"
 
 # Wraps a readable IO and reads it in whole pages, keeping the pages it has read. Many small reads
@@ -11,6 +12,8 @@ require_relative "page_cache/version"
 # `size`. The source needs `seek(offset)`, `read(n_bytes)` and `size`. The first page is read before
 # anything else, and the source is asked for its size after that read, since format_parser's
 # `RemoteIO` only knows its size once it has read something. Not thread-safe.
+#
+# Reports how well it did through Measurometer when cleared: see "Metrics" in the README.
 class PageCache
   autoload :Store, "#{__dir__}/page_cache/store"
   autoload :MemoryStore, "#{__dir__}/page_cache/memory_store"
@@ -45,6 +48,13 @@ class PageCache
 
   # @rbs @page_size: Integer
   # @rbs @max_pages: Integer?
+  # @rbs @reads: Integer
+  # @rbs @misses: Integer
+  # @rbs @read_bytes: Integer
+  # @rbs @source_reads: Integer
+  # @rbs @source_bytes: Integer
+  # @rbs @evictions: Integer
+  # @rbs @stored_bytes: Integer
 
   # The store holds the pages and says how big they are and how many to keep. Give each cache
   # its own store.
@@ -59,6 +69,7 @@ class PageCache
     @pos = 0
     @size = nil #: Integer?
     @recent_page = nil #: Integer?
+    reset_stats
   end
 
   # The size of the source. The first call reads the first page, then asks the source - unless
@@ -104,15 +115,19 @@ class PageCache
     data = read_at(@pos, n_bytes)
     return if data.empty?
 
-    @pos += data.bytesize
+    n_read = data.bytesize
+    @pos += n_read
+    @reads += 1
+    @read_bytes += n_read
     data
   end
 
-  # Drops every cached page and, with a `TempfileStore`, closes the file. The cache stays usable
-  # and reads the source again when asked to.
+  # Reports the metrics for the cache's life so far, drops every cached page and, with a
+  # `TempfileStore`, closes the file. The cache stays usable and reads the source again when asked to.
   #
   #: () -> void
   def clear!
+    report_stats
     @pages.clear
     @recent_page = nil
     @store.clear!
@@ -128,6 +143,39 @@ class PageCache
 
   private
 
+  #: () -> void
+  def reset_stats
+    @reads = 0
+    @misses = 0
+    @read_bytes = 0
+    @source_reads = 0
+    @source_bytes = 0
+    @evictions = 0
+    @stored_bytes = 0
+  end
+
+  #: () -> void
+  def report_stats
+    return if @source_reads.zero?
+
+    {
+      "page_cache.reads" => @reads,
+      "page_cache.hits" => @reads - @misses,
+      "page_cache.misses" => @misses,
+      "page_cache.hit_percent" => (100.0 * (@reads - @misses) / @reads if @reads.positive?),
+      "page_cache.read_bytes" => @read_bytes,
+      "page_cache.source_reads" => @source_reads,
+      "page_cache.source_bytes" => @source_bytes,
+      "page_cache.read_amplification" => (@source_bytes.fdiv(@read_bytes) if @read_bytes.positive?),
+      "page_cache.stored_pages" => @pages.length,
+      "page_cache.stored_bytes" => @stored_bytes,
+      "page_cache.evictions" => @evictions
+    }.each do |name, value|
+      Measurometer.add_distribution_value(name, value) if value
+    end
+    reset_stats
+  end
+
   #: (Integer offset, Integer length) -> String
   def read_at(offset, length)
     first = offset / @page_size
@@ -137,6 +185,7 @@ class PageCache
       return @store.read(handle, offset - first * @page_size, length)
     end
 
+    source_reads = @source_reads
     end_at = size
     return String.new(encoding: Encoding::BINARY) if offset >= end_at
 
@@ -173,6 +222,7 @@ class PageCache
         out << (fetch(run_first, run_last).byteslice(skip, finish - run_start - skip) || "")
       end
     end
+    @misses += 1 if @source_reads != source_reads
     out
   end
 
@@ -194,14 +244,18 @@ class PageCache
     offset = first * @page_size
     wanted = (last - first + 1) * @page_size
     wanted = [wanted, @size - offset].min if @size
-    @io.seek(offset)
-    data = @io.read(wanted) || String.new(encoding: Encoding::BINARY)
+    data = Measurometer.instrument("page_cache.source_read") do
+      @io.seek(offset)
+      @io.read(wanted)
+    end || String.new(encoding: Encoding::BINARY)
     data = data.b unless data.encoding == Encoding::BINARY
     if data.bytesize < wanted
       raise EOFError, "wanted #{wanted} bytes at #{offset} of #{@size}, got #{data.bytesize}" if @size
 
       @size = offset + data.bytesize # only the first page is read before the size is known
     end
+    @source_reads += 1
+    @source_bytes += data.bytesize
 
     n_pages = (data.bytesize + @page_size - 1) / @page_size
     skip = @max_pages ? [n_pages - @max_pages, 0].max : 0
@@ -215,11 +269,14 @@ class PageCache
   def remember(page, data)
     if @max_pages
       while @pages.length >= @max_pages
-        _, handle = @pages.shift
+        evicted, handle = @pages.shift
         @store.release(handle)
+        @evictions += 1
+        @stored_bytes -= [@page_size, size - evicted * @page_size].min
       end
     end
     @pages[page] = @store.write(data)
     @recent_page = page
+    @stored_bytes += data.bytesize
   end
 end
