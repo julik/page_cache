@@ -17,6 +17,7 @@ If you would like to learn more about the technologies page_cache builds on, che
  - [IO](https://docs.ruby-lang.org/en/master/IO.html), the subset of it this library implements
  - [rbs-inline](https://github.com/soutaro/rbs-inline) and [Steep](https://github.com/soutaro/steep) for types
  - [minitest](https://github.com/minitest/minitest) for testing
+ - [mutineer](https://github.com/davidteren/mutineer) for mutation testing
 
 ## Issues and pull requests
 
@@ -32,6 +33,11 @@ accurate and terse comments, etc.) and any other requirements (such as test cove
 
 Run the `rake` default task to make sure code is properly formatted and type-checked, and commit
 the signatures it regenerates in `sig/` from the inline RBS annotations in `lib/`.
+
+Run `rake mutants` as well. It changes `lib/` one small edit at a time and runs the tests against each
+change, and fails if any change goes unnoticed. Add a test that catches it. If the change cannot alter
+what a read returns (it only does more or less work), add it to the `ignore:` list in `.mutineer.yml`
+with the reason, using `mutineer triage`.
 
 ## Basic expectations
 

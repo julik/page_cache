@@ -14,6 +14,8 @@ group :development do
   gem "rbs-inline", require: false
   gem "steep", require: false
   gem "benchmark-ips"
+  # Mutation testing (`rake mutants`), configured in .mutineer.yml
+  gem "mutineer", "~> 1.14", require: false
 end
 
 # The sources and callers the cache is made for, used by test/remote_io_test.rb and benchmark/

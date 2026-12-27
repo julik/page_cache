@@ -1,0 +1,128 @@
+# Mutation testing: `bundle exec rake mutants`. Command-line flags override this file.
+# The default operators, plus forcing each condition both ways and dropping `+=`-style updates
+operators:
+  - arithmetic
+  - comparison
+  - boolean_connector
+  - boolean_literal
+  - statement_removal
+  - condition_true
+  - condition_false
+  - operator_assignment
+
+# The stores autoload from lib/page_cache.rb, so load it before mutating them
+boot: lib/page_cache.rb
+
+# Every source is exercised through the cache, so every test file covers every source
+tests:
+  - sources: ["lib/**/*.rb"]
+    tests: ["test/**/*_test.rb"]
+
+# Every mutant must be killed or listed below with why it cannot change what a read returns
+threshold: 100
+
+# Generated with `mutineer triage`; ids stay put across unrelated edits
+ignore:
+- id: 2619b3963504
+  reason: 'Start-up and reset nils: the ivars are nil anyway, and true never equals
+    a page or slot number'
+- id: 1984d5259cbc
+  reason: 'Start-up and reset nils: the ivars are nil anyway, and true never equals
+    a page or slot number'
+- id: bd1059c5ecab
+  reason: 'Start-up and reset nils: the ivars are nil anyway, and true never equals
+    a page or slot number'
+- id: 9c3d12fc112f
+  reason: 'Start-up and reset nils: the ivars are nil anyway, and true never equals
+    a page or slot number'
+- id: 77f68c0f0683
+  reason: 'Start-up and reset nils: the ivars are nil anyway, and true never equals
+    a page or slot number'
+- id: 584561bdb960
+  reason: 'Start-up and reset nils: the ivars are nil anyway, and true never equals
+    a page or slot number'
+- id: d5399e3e07f1
+  reason: 'Start-up and reset nils: the ivars are nil anyway, and true never equals
+    a page or slot number'
+- id: '03481dd6c7ea'
+  reason: 'Start-up and reset nils: the ivars are nil anyway, and true never equals
+    a page or slot number'
+- id: 21fc70ce642c
+  reason: 'Start-up and reset nils: the ivars are nil anyway, and true never equals
+    a page or slot number'
+- id: 4e500df9ded5
+  reason: 'Start-up and reset nils: the ivars are nil anyway, and true never equals
+    a page or slot number'
+- id: 7b217e1e1abe
+  reason: 'Start-up and reset nils: the ivars are nil anyway, and true never equals
+    a page or slot number'
+- id: bd4ab4079c9a
+  reason: 'Start-up and reset nils: the ivars are nil anyway, and true never equals
+    a page or slot number'
+- id: e067d0d04f5a
+  reason: 'Single-page fast path: skipping it sends the read down the general path,
+    which returns the same bytes'
+- id: ea6e79b0633c
+  reason: 'Single-page fast path: skipping it sends the read down the general path,
+    which returns the same bytes'
+- id: a425f7abcb19
+  reason: 'Single-page fast path: skipping it sends the read down the general path,
+    which returns the same bytes'
+- id: 7499f656b20d
+  reason: 'Single-page fast path: skipping it sends the read down the general path,
+    which returns the same bytes'
+- id: f41f3e6b84fe
+  reason: Lengths clamped anyway (to the size, or to the page by the store), boundaries
+    where both branches give 0, or only the String capacity
+- id: c4470fc8db47
+  reason: Lengths clamped anyway (to the size, or to the page by the store), boundaries
+    where both branches give 0, or only the String capacity
+- id: b54a325fb2cb
+  reason: Lengths clamped anyway (to the size, or to the page by the store), boundaries
+    where both branches give 0, or only the String capacity
+- id: f660e060652e
+  reason: Lengths clamped anyway (to the size, or to the page by the store), boundaries
+    where both branches give 0, or only the String capacity
+- id: cde73b6002e3
+  reason: Lengths clamped anyway (to the size, or to the page by the store), boundaries
+    where both branches give 0, or only the String capacity
+- id: b9805144a965
+  reason: Lengths clamped anyway (to the size, or to the page by the store), boundaries
+    where both branches give 0, or only the String capacity
+- id: 2463dbb26102
+  reason: Lengths clamped anyway (to the size, or to the page by the store), boundaries
+    where both branches give 0, or only the String capacity
+- id: 42efc13fed96
+  reason: 'Reading at or past the end: without the early return no page is in range
+    and the result is empty all the same'
+- id: 954efb1c06f1
+  reason: 'Reading at or past the end: without the early return no page is in range
+    and the result is empty all the same'
+- id: 19742eb969e2
+  reason: 'Reading at or past the end: without the early return no page is in range
+    and the result is empty all the same'
+- id: 56f65ac10aa6
+  reason: 'touch shortcut: reordering the newest page, or pages with no limit, changes
+    nothing'
+- id: efa40838e90e
+  reason: 'touch shortcut: reordering the newest page, or pages with no limit, changes
+    nothing'
+- id: 77e913997f84
+  reason: 'touch shortcut: reordering the newest page, or pages with no limit, changes
+    nothing'
+- id: dee4ed39c580
+  reason: Converting a String that is already binary only costs a copy
+- id: ebf3f5c9928f
+  reason: pread of 0 bytes returns an empty String as well
+- id: fede5c445f67
+  reason: The recent slot only decides when a slot becomes the hot page; reads return
+    the same bytes either way
+- id: 5a8f204890e9
+  reason: The recent slot only decides when a slot becomes the hot page; reads return
+    the same bytes either way
+- id: 4585f494591c
+  reason: The recent slot only decides when a slot becomes the hot page; reads return
+    the same bytes either way
+- id: 7a540028b214
+  reason: The recent slot only decides when a slot becomes the hot page; reads return
+    the same bytes either way

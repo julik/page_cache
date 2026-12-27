@@ -18,4 +18,9 @@ task :types do
   sh "bundle exec steep check"
 end
 
+desc "Mutate lib/ and run the tests against each mutant; fails on any survivor not ignored in .mutineer.yml"
+task :mutants do
+  sh "bundle exec mutineer run lib"
+end
+
 task default: [:test, :"standard:fix", :types]
