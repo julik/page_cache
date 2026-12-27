@@ -40,6 +40,13 @@ PageCache.new(io, store: store) # MemoryStore.new with these defaults if no stor
   caches you are done with are not left for the GC to close. A page read twice in a row is also
   kept in memory, so runs of small reads in one page do not cost a `pread` each.
 
+  Pages go into slots in the order they are fetched, not at their offset in the source, so the
+  file never grows to the size of the source and nothing is reserved up front. With `max_pages`
+  set, the file holds at most `page_size * max_pages` bytes (16 MiB for 64 pages of 256 KiB),
+  however large the source is. With `max_pages: nil` it grows by one page for every distinct
+  page read, so reading all of a 700 GB source gives a 700 GB file. Set `max_pages` for large
+  sources.
+
 A read that spans several missing neighbouring pages reads them from the source in one read.
 
 ## What it supports
