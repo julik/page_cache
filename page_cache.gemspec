@@ -13,6 +13,12 @@ Gem::Specification.new do |spec|
     "optionally bounded with LRU eviction."
   spec.homepage = "https://github.com/julik/page_cache"
   spec.license = "MIT"
+  spec.metadata = {
+    "source_code_uri" => "https://github.com/julik/page_cache",
+    "changelog_uri" => "https://github.com/julik/page_cache/blob/main/CHANGELOG.md",
+    "bug_tracker_uri" => "https://github.com/julik/page_cache/issues",
+    "rubygems_mfa_required" => "true"
+  }
   spec.required_ruby_version = ">= 3.4"
   spec.files = Dir["lib/**/*.rb", "sig/**/*.rbs", "README.md", "CHANGELOG.md", "LICENSE"]
   spec.require_paths = ["lib"]

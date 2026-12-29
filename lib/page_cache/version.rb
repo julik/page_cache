@@ -2,5 +2,5 @@
 # rbs_inline: enabled
 
 class PageCache
-  VERSION = "1.0.0" #: String
+  VERSION = "1.0.1" #: String
 end

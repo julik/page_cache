@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 1.0.1
+
+- Links to the source, changelog and issues on the RubyGems page; MFA is required to push the gem.
+- Benchmark results measured again with metrics on.
+
+## 1.0.0
 
 - `PageCache.new` and `PageCache.open` wrap a readable IO and read it in whole pages, kept in memory
   (`PageCache::MemoryStore`) or in an anonymous tempfile (`PageCache::TempfileStore`), with
